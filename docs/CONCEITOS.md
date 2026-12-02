@@ -1,10 +1,10 @@
-# Conceitos usados no projeto
+# Conceitos que apliquei no projeto
 
-Este documento explica a teoria por trás de cada parte do código. Cada seção indica em qual arquivo o conceito aparece.
+Este documento reúne a teoria que embasou cada parte do código que escrevi. Fiz questão de deixar isso registrado porque, para mim, automação de qualidade não é só "fazer o teste passar" — é entender por que cada técnica existe e quando ela se aplica. Cada seção indica em qual arquivo o conceito aparece na prática.
 
 ---
 
-## 1. Pirâmide de testes
+## 1. Por que priorizei testes de API sobre testes de tela
 
 ```
         /\        UI (Web e Mobile)  → poucos: lentos e frágeis
@@ -14,13 +14,13 @@ Este documento explica a teoria por trás de cada parte do código. Cada seção
     /--------\    Unitários          → muitos: rápidos e baratos
 ```
 
-Quanto mais alto na pirâmide, mais lento e caro o teste. Por isso este projeto tem **mais testes de API** do que de tela: regras de negócio se validam na API, e a UI fica para os fluxos críticos (como o login).
+Segui a lógica da pirâmide de testes: quanto mais alto, mais lento e mais caro o teste fica de manter. Por isso concentrei a maior parte dos meus testes na camada de API: é ali que validei as regras de negócio, com execução rápida e resultado estável. Deixei a interface (Web e Mobile) só para os fluxos que realmente importam de ponta a ponta, como login — e isso não foi acaso, foi decisão consciente de estratégia de testes.
 
 ---
 
-## 2. Testes de API — `api/PostsApiTest.java`
+## 2. Testes de API — como estruturei `api/PostsApiTest.java`
 
-### Métodos HTTP
+### Métodos HTTP que usei
 
 | Método | Para quê | Idempotente? |
 | --- | --- | --- |
@@ -30,9 +30,9 @@ Quanto mais alto na pirâmide, mais lento e caro o teste. Por isso este projeto 
 | PATCH | Alterar parte do registro | Não necessariamente |
 | DELETE | Excluir | Sim |
 
-**Idempotente:** chamar uma ou várias vezes produz o mesmo resultado.
+**Idempotente**, no sentido que usei aqui: chamar uma ou várias vezes produz o mesmo resultado — é um conceito que considero essencial para saber o que esperar ao repetir uma chamada, por exemplo depois de um timeout.
 
-### Status codes
+### Status codes que validei
 
 | Código | Significado |
 | --- | --- |
@@ -46,7 +46,7 @@ Quanto mais alto na pirâmide, mais lento e caro o teste. Por isso este projeto 
 | 422 | Regra de negócio violada |
 | 500 | Erro interno do servidor |
 
-### given / when / then
+### O padrão que usei em todo teste: given / when / then
 
 ```java
 given()   // DADO: preparo (headers, body, parâmetros)
@@ -54,91 +54,95 @@ given()   // DADO: preparo (headers, body, parâmetros)
 .then()   // ENTÃO: as validações
 ```
 
-### O que validar numa API
+Adotei essa estrutura porque ela deixa qualquer teste legível para quem for ler depois de mim — inclusive eu, meses depois.
+
+### O que decidi validar em cada chamada de API
 
 1. Status code
 2. Corpo da resposta (campos e valores)
-3. Contrato (formato e tipos) — arquivo `schemas/post-schema.json`
+3. Contrato (formato e tipos) — implementei em `schemas/post-schema.json`
 4. Tempo de resposta
 5. Cenários negativos (dados inválidos, recurso inexistente)
 6. Autenticação e permissão
-7. Persistência (criou? consulte e confira)
+7. Persistência (quando criei algo, consultei de novo para confirmar que realmente foi salvo)
 
-### Teste de contrato
+### Por que incluí teste de contrato
 
-O JSON Schema define quais campos são obrigatórios e de que tipo. Se o back-end mudar o formato da resposta, quem consome a API (app, site, outro sistema) pode quebrar. O teste de contrato detecta isso antes.
+O JSON Schema que escrevi define quais campos são obrigatórios e de que tipo. Fiz isso porque, se o back-end mudar o formato da resposta sem avisar, quem consome a API (um app, um site, outro sistema) pode quebrar silenciosamente. Meu teste de contrato detecta essa mudança antes que ela vire incidente em produção — é a mesma lógica de controle que já aplico ao validar conformidade documental no meu trabalho, só que em formato de dados.
 
 ---
 
-## 3. Testes Web — `web/`
+## 3. Testes Web — como organizei a pasta `web/`
 
-### Selenium WebDriver
+### Como o Selenium WebDriver funciona (e por que confiei nele)
 
 ```
 Teste Java → WebDriver → ChromeDriver → Google Chrome
 ```
 
-O Selenium controla o navegador pelo protocolo **W3C WebDriver**. O **Selenium Manager** (desde a versão 4.6) baixa o ChromeDriver sozinho.
+O Selenium controla o navegador pelo protocolo **W3C WebDriver**. Usei o **Selenium Manager** (disponível desde a versão 4.6), que baixa o ChromeDriver automaticamente — não precisei gerenciar essa dependência manualmente.
 
-### Locators (ordem de preferência)
+### Como escolhi meus locators
 
-| Locator | Exemplo | Comentário |
+| Locator | Exemplo | Por que usei (ou evitei) |
 | --- | --- | --- |
-| id | `By.id("login-button")` | Mais rápido e estável |
-| name | `By.name("email")` | Bom quando não há id |
-| cssSelector | `By.cssSelector("[data-test='error']")` | Flexível e rápido |
-| xpath | `By.xpath("//button[text()='Entrar']")` | Poderoso, mas frágil e lento |
+| id | `By.id("login-button")` | Minha primeira escolha sempre — mais rápido e estável |
+| name | `By.name("email")` | Uso quando não existe id |
+| cssSelector | `By.cssSelector("[data-test='error']")` | Flexível e rápido, minha segunda opção preferida |
+| xpath | `By.xpath("//button[text()='Entrar']")` | Só uso quando não há alternativa — é poderoso, mas frágil e lento |
 
-Nunca usar XPath absoluto (`/html/body/div[2]/...`): qualquer mudança no layout quebra o teste.
+Evitei xpath absoluto (`/html/body/div[2]/...`) de propósito: qualquer mudança de layout quebraria meu teste.
 
-### Esperas
+### Como tratei as esperas
 
-| Tipo | Como funciona | Usar? |
+| Tipo | Como funciona | Usei? |
 | --- | --- | --- |
-| Implícita | Vale para todo `findElement` | Evitar misturar com explícita |
-| **Explícita** (`WebDriverWait`) | Espera uma condição num elemento | **Sim, a recomendada** |
-| Fluent | Explícita com intervalo de checagem configurável | Casos específicos |
-| `Thread.sleep` | Pausa fixa | **Nunca** |
+| Implícita | Vale para todo `findElement` | Evitei misturar com explícita |
+| **Explícita** (`WebDriverWait`) | Espera uma condição específica num elemento | **Sim, foi minha escolha padrão** |
+| Fluent | Explícita com intervalo de checagem configurável | Reservei para casos específicos |
+| `Thread.sleep` | Pausa fixa | **Não usei em nenhum teste** |
 
-No projeto: `BasePage.java`, métodos `esperarVisivel` e `clicar`.
+Implementei isso em `BasePage.java`, nos métodos `esperarVisivel` e `clicar`.
 
-### Page Object Model (POM)
+### Por que apliquei o Page Object Model (POM)
 
-Cada tela vira uma classe com seus locators (privados) e ações (públicas).
+Decidi que cada tela da aplicação viraria uma classe própria, com seus locators privados e ações públicas.
 
-| Sem POM | Com POM |
+| Sem POM | Com POM (o que fiz) |
 | --- | --- |
-| Locators repetidos em vários testes | Locator definido uma vez |
-| Mudou a tela → corrige vários arquivos | Mudou a tela → corrige uma classe |
+| Locators repetidos em vários testes | Locator definido uma única vez |
+| Mudou a tela → corrige vários arquivos | Mudou a tela → corrijo uma classe só |
 | Teste cheio de `findElement` | Teste legível: `loginPage.loginComSucesso(...)` |
 
-### Teste "flaky" (instável)
+### Como evitei testes "flaky" (instáveis)
 
-Passa e falha sem mudança no código. Causas comuns e como o projeto evita:
+Um teste flaky é aquele que passa e falha sem nenhuma mudança no código — e é a pior coisa que pode acontecer numa suíte de automação, porque destrói a confiança de quem olha o resultado. Foi assim que me precavi:
 
-| Causa | Prevenção no projeto |
+| Causa comum | O que fiz para evitar |
 | --- | --- |
-| Esperas mal feitas | Esperas explícitas na `BasePage` |
-| Testes dependentes entre si | Cada teste abre e fecha seu navegador |
-| Layout variando com o tamanho da tela | Janela fixa 1366x768 |
-| Locators frágeis | id e `data-test` |
+| Esperas mal feitas | Esperas explícitas centralizadas na `BasePage` |
+| Testes dependentes entre si | Cada teste meu abre e fecha seu próprio navegador |
+| Layout variando com o tamanho da tela | Fixei a janela em 1366x768 |
+| Locators frágeis | Priorizei id e atributos `data-test` |
 
 ---
 
-## 4. Orientação a Objetos no projeto
+## 4. Como apliquei Orientação a Objetos no projeto
 
-| Pilar | Onde aparece |
+| Pilar | Onde apliquei |
 | --- | --- |
-| **Encapsulamento** | Locators `private` nas Page Objects |
+| **Encapsulamento** | Deixei os locators `private` dentro das Page Objects |
 | **Herança** | `LoginPage extends BasePage` |
-| **Abstração** | `BasePage` é `abstract`; o teste chama `login()` sem saber os cliques |
-| **Polimorfismo** | `LoginScreen` recebe `AppiumDriver`, que pode ser `AndroidDriver` ou `IOSDriver` |
+| **Abstração** | Fiz `BasePage` como classe `abstract`; o teste chama `login()` sem precisar saber quais cliques acontecem por trás |
+| **Polimorfismo** | `LoginScreen` recebe um `AppiumDriver`, que pode ser `AndroidDriver` ou `IOSDriver` — mesmo código, duas plataformas |
+
+Fiz questão de aplicar os quatro pilares de forma intencional, não decorativa — cada um resolve um problema real que eu já tinha enfrentado antes, mesmo que em contexto manual.
 
 ---
 
-## 5. Testes Mobile — `mobile/`
+## 5. Testes Mobile — o que construí em `mobile/`
 
-### Arquitetura do Appium
+### Como entendi a arquitetura do Appium antes de automatizar
 
 ```
 Teste Java ──HTTP──> Servidor Appium ──> Driver ──> Celular / Emulador
@@ -146,65 +150,65 @@ Teste Java ──HTTP──> Servidor Appium ──> Driver ──> Celular / Em
                                          XCUITest (iOS)
 ```
 
-### Appium 2
+### O que precisei saber sobre o Appium 2
 
-- Drivers instalados separadamente: `appium driver install uiautomator2`
-- Capabilities não padrão usam o prefixo `appium:`
-- Sistema de plugins
+- Os drivers são instalados separadamente: usei `appium driver install uiautomator2`
+- Capabilities que não são padrão usam o prefixo `appium:`
+- A ferramenta tem um sistema de plugins, que ainda não explorei neste projeto
 
-### Capabilities principais
+### Capabilities que configurei
 
-| Capability | Para quê |
+| Capability | Para quê usei |
 | --- | --- |
-| platformName | Android ou iOS |
+| platformName | Definir Android ou iOS |
 | automationName | UiAutomator2 ou XCUITest |
-| deviceName / udid | Qual dispositivo |
+| deviceName / udid | Apontar qual dispositivo rodar |
 | app | Caminho do .apk / .ipa |
-| appPackage + appActivity | Abrir app já instalado (Android) |
-| noReset | Manter dados do app entre sessões |
+| appPackage + appActivity | Abrir um app que já estava instalado (Android) |
+| noReset | Manter os dados do app entre sessões de teste |
 
-### Tipos de app
+### Os tipos de app que considerei
 
 | Tipo | O que é |
 | --- | --- |
-| Nativo | Feito para a plataforma |
-| Web mobile | Site no navegador do celular |
-| Híbrido | App com WebView; troca de contexto com `driver.context(...)` |
+| Nativo | Feito especificamente para a plataforma — foi o que testei |
+| Web mobile | Site rodando no navegador do celular |
+| Híbrido | App com WebView; exige troca de contexto com `driver.context(...)` |
 
-### Desafios do teste mobile
+### Desafios que já sabia que existiam nesse tipo de teste
 
-Fragmentação de aparelhos e versões, permissões, interrupções (ligação, notificação), rede instável, rotação de tela, teclado cobrindo campos, app em segundo plano.
+Fragmentação de aparelhos e versões, permissões do sistema, interrupções (ligação, notificação), rede instável, rotação de tela, teclado cobrindo campos, app indo para segundo plano. Deixei isso documentado porque é exatamente esse tipo de risco que costumo mapear antes de validar qualquer processo — aqui, só troquei o processo administrativo por um app.
 
 ---
 
-## 6. JUnit 5 — anotações usadas
+## 6. Anotações do JUnit 5 que usei
 
 | Anotação | Função |
 | --- | --- |
-| `@Test` | Marca um teste |
-| `@BeforeAll` | Roda uma vez antes de todos (método `static`) |
-| `@BeforeEach` | Roda antes de cada teste |
+| `@Test` | Marca um método como teste |
+| `@BeforeAll` | Roda uma vez antes de todos os testes (método precisa ser `static`) |
+| `@BeforeEach` | Roda antes de cada teste individualmente |
 | `@AfterEach` | Roda depois de cada teste |
-| `@DisplayName` | Nome legível no relatório |
-| `@Tag` | Agrupa testes (api, web, mobile) |
-| `@ParameterizedTest` | Mesmo teste com vários dados |
-| `@ValueSource` / `@CsvSource` | Fornecem os dados do teste parametrizado |
+| `@DisplayName` | Dá um nome legível ao teste no relatório |
+| `@Tag` | Uso para agrupar testes (api, web, mobile) |
+| `@ParameterizedTest` | Permite rodar o mesmo teste com vários conjuntos de dados |
+| `@ValueSource` / `@CsvSource` | Fornecem os dados usados no teste parametrizado |
 
 ---
 
-## 7. Técnicas de teste aplicadas
+## 7. Técnicas de teste que apliquei de propósito
 
-| Técnica | Onde |
+| Técnica | Onde usei |
 | --- | --- |
-| Partição de equivalência | Login inválido: um representante de cada tipo de erro |
+| Partição de equivalência | No login inválido: escolhi um representante de cada tipo de erro, em vez de testar tudo |
 | Cenários negativos | 404 na API; erros de login na Web |
 | Data-driven | `@CsvSource` e `@ValueSource` |
-| Teste de contrato | JSON Schema |
-| Padrão AAA (Arrange, Act, Assert) | Estrutura dos testes Web |
+| Teste de contrato | JSON Schema na API |
+| Padrão AAA (Arrange, Act, Assert) | Estruturei assim os testes Web |
 
 ---
 
-## 8. BDD e CI
+## 8. BDD e CI — o que já fiz e o que ainda vou conectar
 
-- **BDD:** cenários em Gherkin (`features/login.feature`) descrevem o comportamento em linguagem de negócio. Com Cucumber, cada frase vira um método Java.
-- **CI:** o GitHub Actions (`.github/workflows/tests.yml`) roda os testes a cada push e guarda os relatórios.
+- **BDD:** escrevi cenários em Gherkin (`features/login.feature`) descrevendo o comportamento em linguagem de negócio — a ideia é que qualquer pessoa, mesmo sem programar, consiga ler e validar se o cenário faz sentido. Ainda não conectei isso a um runner do Cucumber (está nos meus próximos passos, documentados no README).
+- **CI:** configurei o GitHub Actions (`.github/workflows/tests.yml`) para rodar meus testes a cada push e guardar os relatórios — assim consigo garantir que o projeto funciona num ambiente limpo, não só na minha máquina.

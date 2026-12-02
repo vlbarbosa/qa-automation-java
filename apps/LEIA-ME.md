@@ -1,14 +1,13 @@
 # Pasta apps
 
-Coloque aqui o arquivo `.apk` do aplicativo usado no teste mobile.
+Aqui é onde eu coloco o arquivo `.apk` do aplicativo que uso no teste mobile.
 
-App de exemplo: **My Demo App** da Sauce Labs, disponível na página de releases do repositório
-[saucelabs/my-demo-app-android](https://github.com/saucelabs/my-demo-app-android/releases).
+Usei o **My Demo App** da Sauce Labs como app de exemplo, disponível na página de releases do repositório [saucelabs/my-demo-app-android](https://github.com/saucelabs/my-demo-app-android/releases) — escolhi ele porque é mantido oficialmente pela Sauce Labs para prática de automação, então não corro o risco de testar contra um app instável ou fora do ar.
 
-Salve como `apps/mda-android.apk` ou informe outro caminho ao rodar:
+Salvo como `apps/mda-android.apk`, ou informo outro caminho na hora de rodar:
 
 ```bash
 mvn test -Dgroups=mobile -Dapp=C:/caminho/para/app.apk
 ```
 
-Os arquivos `.apk` e `.ipa` estão no `.gitignore` para não subirem ao GitHub (são grandes).
+Deixei os arquivos `.apk` e `.ipa` no `.gitignore` de propósito, para não subirem ao GitHub — são arquivos grandes e não fazem sentido versionados junto com o código.
